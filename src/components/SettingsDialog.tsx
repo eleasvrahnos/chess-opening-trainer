@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { listModels } from '../lib/gemini';
 import type { Account } from '../lib/lichess';
-import { type BoardTheme, DEFAULT_SETTINGS, type Theme, updateSettings, useSettings } from '../lib/storage';
+import { type BoardTheme, type Theme, updateSettings, useSettings } from '../lib/storage';
 import Dialog from './Dialog';
+import ModelSelect from './ModelSelect';
 
 interface SettingsDialogProps {
   open: boolean;
@@ -40,16 +41,24 @@ function Toggle({ label, checked, onChange, help }: { label: string; checked: bo
 export default function SettingsDialog({ open, onClose, account, onLogin, onLogout }: SettingsDialogProps) {
   const s = useSettings();
   const [showKey, setShowKey] = useState(false);
-  const [models, setModels] = useState<string[]>([]);
   const [keyStatus, setKeyStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [checking, setChecking] = useState(false);
+
+  // Load the model list in the background the first time settings open with a key.
+  const needsModels = open && !!s.geminiKey && s.geminiModels.length === 0;
+  useEffect(() => {
+    if (!needsModels) return;
+    listModels(s.geminiKey)
+      .then((list) => updateSettings({ geminiModels: list }))
+      .catch(() => undefined);
+  }, [needsModels, s.geminiKey]);
 
   const checkKey = async () => {
     setChecking(true);
     setKeyStatus(null);
     try {
       const list = await listModels(s.geminiKey.trim());
-      setModels(list);
+      updateSettings({ geminiModels: list });
       setKeyStatus({ ok: true, text: `Key works · ${list.length} models available` });
     } catch (e) {
       setKeyStatus({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -140,7 +149,7 @@ export default function SettingsDialog({ open, onClose, account, onLogin, onLogo
               autoComplete="off"
               spellCheck={false}
               onChange={(e) => {
-                updateSettings({ geminiKey: e.target.value.trim() });
+                updateSettings({ geminiKey: e.target.value.trim(), geminiModels: [] });
                 setKeyStatus(null);
               }}
             />
@@ -155,18 +164,12 @@ export default function SettingsDialog({ open, onClose, account, onLogin, onLogo
         </div>
         <div className="option stacked">
           <label htmlFor="gmodel">Model</label>
-          <div className="inline-form">
-            <input id="gmodel" list="gmodels" value={s.geminiModel} spellCheck={false} onChange={(e) => updateSettings({ geminiModel: e.target.value.trim() })} />
-            <button className="btn btn-ghost" onClick={() => updateSettings({ geminiModel: DEFAULT_SETTINGS.geminiModel })}>
-              Default
-            </button>
-          </div>
-          <datalist id="gmodels">
-            {models.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
-          <p className="muted small">Press Test to load the models your key can use.</p>
+          <ModelSelect id="gmodel" value={s.geminiModel} models={s.geminiModels} onChange={(m) => updateSettings({ geminiModel: m })} />
+          <p className="muted small">
+            {s.geminiModels.length
+              ? 'If a model says it is busy, pick another free-tier one. "Other models" may need billing enabled.'
+              : 'Press Test to load every model your key can use.'}
+          </p>
         </div>
       </section>
 

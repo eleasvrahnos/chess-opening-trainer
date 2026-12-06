@@ -22,6 +22,8 @@ export interface Settings {
   animationMs: number;
   geminiKey: string;
   geminiModel: string;
+  /** Models the saved key can use, as loaded by "Test" in settings. */
+  geminiModels: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -40,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   animationMs: 200,
   geminiKey: '',
   geminiModel: 'gemini-4-hydrogen',
+  geminiModels: [],
 };
 
 const SETTINGS_KEY = 'cot.settings';

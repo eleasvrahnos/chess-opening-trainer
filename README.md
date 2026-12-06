@@ -45,6 +45,10 @@ Short answer: **no, not for one person.**
   **Settings → AI explanations**. The default model (`gemini-4-hydrogen`) is on Gemini's **free tier**, which
   is plenty for personal use. Answers are cached on your device, so asking about the same move twice
   doesn't use quota.
+- **Choosing a model:** press **Test** once (or just reopen Settings) and the Model dropdown lists every model your
+  key can use, with free-tier models first and paid-only ones labeled. If a model says it is experiencing
+  "high demand", the app retries once automatically. If it still fails, pick another free-tier model from the
+  dropdown that appears right in the "Why?" panel. Spikes are usually temporary.
 - If you ever switch to a paid model or a paid tier, one explanation costs a fraction of a cent.
 - The key is stored only in your browser's local storage and sent only to Google. Because the app is a static
   site there is no server to hide a key on, so don't hard-code a key into the source.

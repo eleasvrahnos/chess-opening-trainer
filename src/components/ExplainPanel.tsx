@@ -9,9 +9,10 @@ import {
   pvToSan,
 } from '../lib/explain';
 import { generate } from '../lib/gemini';
-import { getCachedExplanation, saveExplanation, useSettings } from '../lib/storage';
+import { getCachedExplanation, saveExplanation, updateSettings, useSettings } from '../lib/storage';
 import { type LineMove, formatMoveLabel } from '../lib/study';
 import Icon from './Icon';
+import ModelSelect from './ModelSelect';
 import RichText from './RichText';
 
 interface ExplainPanelProps {
@@ -43,16 +44,16 @@ export default function ExplainPanel(props: ExplainPanelProps) {
 
   const update = (patch: Partial<PanelState>) => setPanel((p) => (p?.key === key ? { ...p, ...patch } : p));
 
-  const askAi = async (insights: Insights, force: boolean) => {
+  const askAi = async (insights: Insights, force: boolean, model = settings.geminiModel) => {
     if (!settings.geminiKey) return;
-    const cacheKey = `${settings.geminiModel}|${key}`;
-    update({ aiLoading: true, aiError: undefined });
+    const cacheKey = `${model}|${key}`;
+    update({ ai: undefined, aiLoading: true, aiError: undefined });
     try {
       let text = force ? undefined : await getCachedExplanation(cacheKey);
       if (!text) {
         text = await generate({
           key: settings.geminiKey,
-          model: settings.geminiModel,
+          model,
           system: SYSTEM_PROMPT,
           prompt: buildPrompt(props, insights),
         });
@@ -149,14 +150,34 @@ export default function ExplainPanel(props: ExplainPanelProps) {
       )}
       {settings.geminiKey ? (
         <div className="ai">
-          {active.aiLoading && <p className="muted">Asking Gemini…</p>}
-          {active.aiError && <p className="error">{active.aiError}</p>}
+          {active.aiLoading && <p className="muted">Asking {settings.geminiModel}…</p>}
+          {active.aiError && ins && !active.aiLoading && (
+            <>
+              <p className="error">{active.aiError}</p>
+              <div className="inline-form">
+                <ModelSelect
+                  value={settings.geminiModel}
+                  models={settings.geminiModels}
+                  freeOnly
+                  onChange={(m) => {
+                    updateSettings({ geminiModel: m });
+                    void askAi(ins, false, m);
+                  }}
+                />
+                <button className="btn btn-secondary" onClick={() => askAi(ins, true)}>
+                  <Icon name="refresh" size={16} /> Retry
+                </button>
+              </div>
+            </>
+          )}
           {active.ai && <RichText text={active.ai} />}
-          {ins && !active.aiLoading && (
+          {active.ai && ins && !active.aiLoading && (
             <div className="ai-footer">
-              <span className="muted small">AI can be wrong. Double-check with the engine.</span>
+              <span className="muted small">
+                {settings.geminiModel} · AI can be wrong. Double-check with the engine.
+              </span>
               <button className="link-btn" onClick={() => askAi(ins, true)}>
-                <Icon name="refresh" size={14} /> {active.ai ? 'Regenerate' : 'Retry'}
+                <Icon name="refresh" size={14} /> Regenerate
               </button>
             </div>
           )}

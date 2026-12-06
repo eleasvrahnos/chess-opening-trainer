@@ -460,8 +460,14 @@ main {
   margin-bottom: 10px;
 }
 
-.inline-form input {
+.inline-form input,
+.inline-form select {
   flex: 1;
+  min-width: 0;
+}
+
+.option.stacked > .model-select {
+  width: 100%;
 }
 
 /* ---------- Setup ---------- */

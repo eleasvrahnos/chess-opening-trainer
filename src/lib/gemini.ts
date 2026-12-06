@@ -1,6 +1,41 @@
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 
-export class GeminiError extends Error {}
+// From Google's pricing page (Dec 2026). Used only to label and order the model picker.
+const FREE_TIER_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3-flash-preview',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash-lite',
+];
+const PAID_ONLY_MODELS = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-argon'];
+
+const matches = (model: string, base: string) => model === base || model.startsWith(`${base}-`);
+
+export const isFreeTierModel = (m: string) => FREE_TIER_MODELS.some((f) => matches(m, f));
+export const isPaidOnlyModel = (m: string) => PAID_ONLY_MODELS.some((p) => matches(m, p));
+
+/** Free-tier models first (in recommended order), then everything else alphabetically. */
+export function sortModels(models: string[]): string[] {
+  const rank = (m: string) => {
+    const i = FREE_TIER_MODELS.findIndex((f) => matches(m, f));
+    return i === -1 ? FREE_TIER_MODELS.length : i;
+  };
+  return [...new Set(models)].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+/** Free-tier models to offer when the key's model list hasn't been loaded yet. */
+export const DEFAULT_FREE_MODELS = FREE_TIER_MODELS.slice(0, 5);
+
+export class GeminiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 type Json = Record<string, unknown>;
 
@@ -44,6 +79,17 @@ export function extractText(data: unknown): string {
 }
 
 export async function generate(opts: { key: string; model: string; system: string; prompt: string }): Promise<string> {
+  try {
+    return await generateOnce(opts);
+  } catch (e) {
+    // "Model is experiencing high demand" (503) is usually a brief spike; try once more.
+    if (!(e instanceof GeminiError) || e.status !== 503) throw e;
+    await new Promise((r) => setTimeout(r, 1500));
+    return generateOnce(opts);
+  }
+}
+
+async function generateOnce(opts: { key: string; model: string; system: string; prompt: string }): Promise<string> {
   const { key, model, system, prompt } = opts;
   let { status, data } = await post('/interactions', key, {
     model,
@@ -58,20 +104,23 @@ export async function generate(opts: { key: string; model: string; system: strin
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
     }));
   }
-  if (status < 200 || status >= 300) throw new GeminiError(errorMessage(data, status));
+  if (status < 200 || status >= 300) throw new GeminiError(errorMessage(data, status), status);
   const text = extractText(data).trim();
-  if (!text) throw new GeminiError('Gemini returned an empty response.');
+  if (!text) throw new GeminiError('Gemini returned an empty response.', status);
   return text;
 }
 
 export async function listModels(key: string): Promise<string[]> {
   const res = await fetch(`${API}/models?pageSize=1000`, { headers: { 'x-goog-api-key': key } });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new GeminiError(errorMessage(data, res.status));
+  if (!res.ok) throw new GeminiError(errorMessage(data, res.status), res.status);
   const models = ((data as Json)?.models ?? []) as { name: string; supportedGenerationMethods?: string[] }[];
-  return models
-    .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
-    .map((m) => m.name.replace(/^models\//, ''))
-    .filter((n) => n.startsWith('gemini') && !/(tts|live|image|embedding|audio|transcribe|robotics)/.test(n))
-    .sort();
+  return sortModels(
+    models
+      .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+      .map((m) => m.name.replace(/^models\//, ''))
+      .filter(
+        (n) => n.startsWith('gemini') && !/(tts|live|image|banana|embedding|audio|transcribe|robotics|omni|decision)/.test(n),
+      ),
+  );
 }
