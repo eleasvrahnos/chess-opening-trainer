@@ -1,0 +1,116 @@
+# Chess Opening Trainer
+
+A personal web app (installable on your phone) that drills the opening lines in your **Lichess studies**.
+Log in with Lichess, pick a study and chapters, and play through every variation move by move while the
+app plays the other side.
+
+## Features
+
+- **Lichess login** (OAuth, read-only `study:read` scope) to list and load your studies, including private ones.
+  You can also open any public study by URL, browse another user's studies, or import a PGN file.
+- **Every variation becomes a line.** Each root-to-leaf path in a chapter is a line you train.
+- **Pick your side:** Auto (uses each chapter's board orientation), White, Black, or Both sides.
+  Imported PGNs without an orientation get a best guess: the side whose moves branch is the opponent.
+- **Line order:** shuffle, study order, or *weakest first* (unseen and recently missed lines first;
+  per-line stats are stored on your device).
+- **Move through the current line:** step back and forward with the buttons or arrow keys,
+  then **Resume**, or **Practice from here** to replay from an earlier position.
+- **Feedback:** wrong moves snap back. If you play a move the study gives in a *different* variation, you're told
+  it's also in the study (no penalty). After 2 mistakes (configurable) the answer arrow appears.
+- **Hints:** first press highlights the piece, second shows the arrow.
+- **Study comments, arrows and circles** are shown as you go. NAGs (`!`, `?!`, …) appear in the move list.
+- **"Why this move?"** shows free Lichess data: cloud engine evaluation (top 3 lines) and master-game
+  statistics. With an optional Gemini API key it also writes a short AI explanation (see below).
+- Max depth, auto-advance, opponent delay, legal-move dots, sounds, board colours, dark/light theme.
+- **Results** at the end: accuracy, perfect lines, time, and "Retry missed lines".
+- **Works offline** once a study has been opened (PWA with cached studies).
+
+### Keyboard shortcuts (desktop)
+
+| Key | Action |
+| --- | --- |
+| `←` / `→` | Step back / forward through played moves |
+| `↑` / `↓` (or `Home` / `End`) | Jump to start / current position |
+| `h` | Hint |
+| `r` | Restart line |
+| `n` / `p` | Next / previous line |
+| `f` | Flip board |
+
+## AI explanations: does it cost money?
+
+Short answer: **no, not for one person.**
+
+- The engine and master-game data come from Lichess's free APIs and need no key.
+- Written explanations use Google Gemini. Create a key at <https://aistudio.google.com/apikey> and paste it into
+  **Settings → AI explanations**. The default model (`gemini-4-hydrogen`) is on Gemini's **free tier**, which
+  is plenty for personal use. Answers are cached on your device, so asking about the same move twice
+  doesn't use quota.
+- If you ever switch to a paid model or a paid tier, one explanation costs a fraction of a cent.
+- The key is stored only in your browser's local storage and sent only to Google. Because the app is a static
+  site there is no server to hide a key on, so don't hard-code a key into the source.
+- LLMs can be confidently wrong about chess. The prompt includes the engine lines and master statistics to
+  ground the answer, but treat it as commentary and check with the engine.
+
+## Running locally
+
+Requires Node.js 20.19+ (22+ recommended).
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # unit tests (vitest)
+npm run lint       # oxlint
+npm run build      # production build in dist/
+npm run preview    # serve the production build
+```
+
+Lichess login works on `localhost` too. Lichess doesn't require registering an OAuth app.
+
+> **WSL note:** this folder lives on the Windows drive (`/mnt/c/...`). File-change events don't reach WSL there,
+> so `vite.config.ts` turns on polling automatically in that case. If you run npm from Windows instead of WSL,
+> delete `node_modules` and run `npm install` again (native build tools differ per OS).
+
+## Deploying to GitHub Pages (free)
+
+1. Create a new **public** repository on GitHub (free Pages requires public repos), e.g. `chess-opening-trainer`.
+2. Push this folder:
+   ```bash
+   git remote add origin https://github.com/<you>/chess-opening-trainer.git
+   git push -u origin main
+   ```
+3. In the repo: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+4. The workflow in `.github/workflows/deploy.yml` runs tests, builds, and publishes on every push to `main`.
+   Your app will be at `https://<you>.github.io/chess-opening-trainer/`.
+
+The build uses relative paths, so it also works on any other static host (Netlify, Cloudflare Pages, …) or at a
+domain root without changes.
+
+### Install it on your phone
+
+Open the site on your phone, then:
+- **iPhone (Safari):** Share → *Add to Home Screen*.
+- **Android (Chrome):** menu → *Install app* / *Add to Home screen*.
+
+It then opens full-screen like a native app, and studies you've opened are available offline.
+
+## How it works
+
+- Static single-page app: React + TypeScript + Vite. No backend.
+- Board: [chessground](https://github.com/lichess-org/chessground) (the Lichess board).
+  Rules and PGN parsing: [chessops](https://github.com/niklasf/chessops).
+- Data comes from the Lichess API directly in the browser (`/api/study/by/{user}`, `/api/study/{id}.pgn`,
+  `/api/cloud-eval`, `explorer.lichess.ovh/masters`). Login uses OAuth 2 with PKCE, so no client secret is involved.
+- Studies, per-line stats and AI answers are cached in IndexedDB. Settings and the Lichess token live in
+  `localStorage`.
+
+| Path | Purpose |
+| --- | --- |
+| `src/lib/study.ts` | PGN → chapters → lines (variations, comments, shapes, orientation) |
+| `src/lib/trainer.ts` | Pure training state machine (move judging, hints, navigation, results, line ordering) |
+| `src/lib/lichess.ts` | OAuth PKCE and Lichess API client |
+| `src/lib/explain.ts`, `src/lib/gemini.ts` | "Why this move?" data gathering, prompt, and Gemini client |
+| `src/components/` | UI (Home, StudySetup, Trainer, Board, settings and results dialogs) |
+
+## License
+
+GPL-3.0-or-later, because the app bundles chessground and chessops (both GPL-3.0). See [LICENSE](LICENSE).
