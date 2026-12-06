@@ -13,6 +13,16 @@ export class LichessError extends Error {
   }
 }
 
+/** True for requests that failed or timed out for lack of a working connection. */
+export function isNetworkError(e: unknown): boolean {
+  if (e instanceof TypeError) return true;
+  if (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError')) return true;
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+// Wi-Fi without real internet (e.g. on a plane) can leave requests hanging, so give up eventually.
+const REQUEST_TIMEOUT_MS = 20_000;
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -107,6 +117,7 @@ async function lichessFetch(path: string, opts: { auth?: boolean; base?: string 
   const token = opts.auth === false ? null : getToken();
   const res = await fetch(`${opts.base ?? LICHESS}${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (res.status === 401 && token) {
     setToken(null);
@@ -114,7 +125,12 @@ async function lichessFetch(path: string, opts: { auth?: boolean; base?: string 
   }
   if (res.status === 429) throw new LichessError('Lichess is rate limiting requests. Wait a minute and try again.', 429);
   if (!res.ok) {
-    const msg = res.status === 404 ? 'Not found (it may be private — log in to access your private studies).' : '';
+    const msg =
+      res.status === 404
+        ? 'Not found (it may be private — log in to access your private studies).'
+        : res.status === 403
+          ? "Lichess won't let this study be downloaded (its owner turned off PGN downloads)."
+          : '';
     throw new LichessError(msg || `Lichess request failed (${res.status})`, res.status);
   }
   return res;

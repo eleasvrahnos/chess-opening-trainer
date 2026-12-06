@@ -11,6 +11,7 @@ import {
 import { generate } from '../lib/gemini';
 import { getCachedExplanation, saveExplanation, updateSettings, useSettings } from '../lib/storage';
 import { type LineMove, formatMoveLabel } from '../lib/study';
+import { useOnline } from '../lib/useOnline';
 import Icon from './Icon';
 import ModelSelect from './ModelSelect';
 import RichText from './RichText';
@@ -36,6 +37,7 @@ interface PanelState {
 
 export default function ExplainPanel(props: ExplainPanelProps) {
   const settings = useSettings();
+  const online = useOnline();
   const move = props.moves[props.index];
   const key = `${move.fenBefore}|${move.uci}|${props.userPlaysThisMove ? 'me' : 'opp'}`;
   const [panel, setPanel] = useState<PanelState | null>(null);
@@ -74,8 +76,8 @@ export default function ExplainPanel(props: ExplainPanelProps) {
 
   if (!active) {
     return (
-      <button className="btn btn-secondary explain-btn" onClick={run}>
-        <Icon name="sparkles" /> Why {label}?
+      <button className="btn btn-secondary explain-btn" onClick={run} disabled={!online}>
+        <Icon name="sparkles" /> Why {label}?{!online && <span className="muted small"> (needs internet)</span>}
       </button>
     );
   }

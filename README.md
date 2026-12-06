@@ -25,7 +25,8 @@ app plays the other side.
   statistics. With an optional Gemini API key it also writes a short AI explanation (see below).
 - Max depth, auto-advance, opponent delay, legal-move dots, sounds, board colours, dark/light theme.
 - **Results** at the end: accuracy, perfect lines, time, and "Retry missed lines".
-- **Works offline** once a study has been opened (PWA with cached studies).
+- **Works offline** (e.g. on a plane): the app itself is cached on the device, and **Download all for offline**
+  on the home screen saves every study in your list. See [Using it offline](#using-it-offline-eg-on-a-plane).
 
 ### Keyboard shortcuts (desktop)
 
@@ -56,6 +57,20 @@ Short answer: **no, not for one person.**
   site there is no server to hide a key on, so don't hard-code a key into the source.
 - LLMs can be confidently wrong about chess. The prompt includes the engine lines and master statistics to
   ground the answer, but treat it as commentary and check with the engine.
+
+## Using it offline (e.g. on a plane)
+
+Before you lose connection, **on the device you'll use** (on iPhone, inside the Home Screen app):
+1. Open the app once while online, so it gets cached.
+2. On the home screen, under *Your studies*, tap **Download all for offline**. Studies saved on the device get a
+   ✓. Opening any study also saves it. Tap the button again later to update the saved copies.
+
+Offline you can open saved studies, train, use hints, review moves, and see your weak lines. Results are saved and
+count toward your stats as usual. An **Offline** tag appears in the top bar. The "Why this move?" panel and
+Lichess login need a connection. On Wi-Fi without real internet (like unpaid in-flight Wi-Fi), Lichess requests
+give up after 20 seconds, and the app falls back to your saved studies.
+
+A study's owner can turn off PGN downloads on Lichess. Those studies can't be downloaded, but your own studies always can.
 
 ## Your progress
 

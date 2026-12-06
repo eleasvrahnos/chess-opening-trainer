@@ -1,7 +1,17 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { type Account, type StudyMeta, fetchStudies, parseStudyRef } from '../lib/lichess';
-import { type RecentStudy, forgetStudy, getRecentStudies, saveCachedStudy } from '../lib/storage';
+import { type Account, type StudyMeta, fetchStudies, isNetworkError, parseStudyRef } from '../lib/lichess';
+import { downloadStudies } from '../lib/offline';
+import {
+  type RecentStudy,
+  cachedStudyIds,
+  forgetStudy,
+  getRecentStudies,
+  loadStudyList,
+  saveCachedStudy,
+  saveStudyList,
+} from '../lib/storage';
 import { parseStudy } from '../lib/study';
+import { useOnline } from '../lib/useOnline';
 import Icon from './Icon';
 
 interface HomeProps {
@@ -25,7 +35,16 @@ function formatDate(ts: number): string {
 
 export default function Home({ account, authReady, onLogin }: HomeProps) {
   const [owner, setOwner] = useState<string | null>(null);
-  const [list, setList] = useState<{ owner: string; studies?: StudyMeta[]; error?: string } | null>(null);
+  const [list, setList] = useState<{
+    owner: string;
+    studies?: StudyMeta[];
+    error?: string;
+    /** Showing the copy saved on this device: still refreshing, or Lichess couldn't be reached. */
+    saved?: 'refreshing' | 'unreachable';
+  } | null>(null);
+  const [downloaded, setDownloaded] = useState<Set<string>>(new Set());
+  const [download, setDownload] = useState<{ done: number; total: number; message?: string } | null>(null);
+  const online = useOnline();
   const [filter, setFilter] = useState('');
   const [ref, setRef] = useState('');
   const [refError, setRefError] = useState<string | null>(null);
@@ -42,18 +61,58 @@ export default function Home({ account, authReady, onLogin }: HomeProps) {
 
   useEffect(() => {
     void getRecentStudies().then(setRecent);
+    void cachedStudyIds().then(setDownloaded);
   }, []);
 
+  // Show the saved study list straight away, then replace it with a fresh one from Lichess.
   useEffect(() => {
     if (!listOwner) return;
     let cancelled = false;
+    let fresh = false;
+    void loadStudyList(listOwner).then((saved) => {
+      if (!cancelled && !fresh && saved) setList({ owner: listOwner, studies: saved, saved: 'refreshing' });
+    });
     fetchStudies(listOwner)
-      .then((s) => !cancelled && setList({ owner: listOwner, studies: s }))
-      .catch((e) => !cancelled && setList({ owner: listOwner, error: e instanceof Error ? e.message : String(e) }));
+      .then((s) => {
+        fresh = true;
+        if (cancelled) return;
+        setList({ owner: listOwner, studies: s });
+        void saveStudyList(listOwner, s);
+      })
+      .catch(async (e) => {
+        const saved = await loadStudyList(listOwner);
+        if (cancelled) return;
+        if (saved) setList({ owner: listOwner, studies: saved, saved: 'unreachable' });
+        else
+          setList({
+            owner: listOwner,
+            error: isNetworkError(e)
+              ? "You're offline. Your study list will show here after you've loaded it once online."
+              : e instanceof Error
+                ? e.message
+                : String(e),
+          });
+      });
     return () => {
       cancelled = true;
     };
-  }, [listOwner]);
+  }, [listOwner, online]);
+
+  const downloadAll = async () => {
+    if (!studies?.length) return;
+    const ids = studies.map((s) => s.id);
+    setDownload({ done: 0, total: ids.length });
+    const result = await downloadStudies(ids, (done) => setDownload({ done, total: ids.length }));
+    setDownloaded(await cachedStudyIds());
+    const parts = [`Saved ${result.saved} of ${ids.length} studies on this device.`];
+    if (result.failed) parts.push(`${result.failed} couldn't be downloaded.`);
+    if (result.stoppedEarly) parts.push(result.stoppedEarly);
+    setDownload({ done: ids.length, total: ids.length, message: parts.join(' ') });
+  };
+  const downloading = !!download && !download.message;
+  // "Online" can be true on Wi-Fi without internet, so also trust a failed list fetch.
+  const reachable = online && currentList?.saved !== 'unreachable';
+  const missingCount = studies?.filter((s) => !downloaded.has(s.id)).length ?? 0;
 
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -133,18 +192,60 @@ export default function Home({ account, authReady, onLogin }: HomeProps) {
             </div>
           )}
           {listLoading && !studies && <p className="muted">Loading studies…</p>}
-          {listError && <p className="error">{listError}</p>}
+          {listError && <p className={online ? 'error' : 'muted'}>{listError}</p>}
+          {currentList?.saved === 'unreachable' && (
+            <p className="muted small">
+              {online ? "Couldn't reach Lichess" : "You're offline"}, so this is your saved list. Studies marked{' '}
+              <Icon name="check" size={12} /> are on this device.
+            </p>
+          )}
+          {currentList?.saved === 'refreshing' && <p className="muted small">Checking Lichess for updates…</p>}
           {studies && !studies.length && <p className="muted">No studies found.</p>}
           <ul className="study-list">
-            {filtered.map((s) => (
-              <li key={s.id}>
-                <a href={`#/study/${s.id}`}>
-                  <span className="study-name">{s.name}</span>
-                  <span className="muted small">{formatDate(s.updatedAt)}</span>
-                </a>
-              </li>
-            ))}
+            {filtered.map((s) => {
+              const isSaved = downloaded.has(s.id);
+              if (!reachable && !isSaved) {
+                return (
+                  <li key={s.id} className="unavailable">
+                    <span className="study-row">
+                      <span className="study-name">{s.name}</span>
+                      <span className="muted small">not downloaded</span>
+                    </span>
+                  </li>
+                );
+              }
+              return (
+                <li key={s.id}>
+                  <a href={`#/study/${s.id}`}>
+                    <span className="study-name">{s.name}</span>
+                    <span className="muted small study-date">
+                      {isSaved && (
+                        <span className="saved-badge" title="Available offline">
+                          <Icon name="check" size={14} />
+                        </span>
+                      )}
+                      {formatDate(s.updatedAt)}
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
           </ul>
+          {reachable && studies && studies.length > 0 && (
+            <div className="download-bar">
+              <span className="muted small">
+                {download?.message ??
+                  (downloading
+                    ? `Downloading ${Math.min(download.done + 1, download.total)} of ${download.total}…`
+                    : missingCount
+                      ? `${studies.length - missingCount} of ${studies.length} saved for offline use.`
+                      : 'All studies are saved for offline use.')}
+              </span>
+              <button className="btn btn-secondary btn-small" onClick={downloadAll} disabled={downloading}>
+                {missingCount ? 'Download all for offline' : 'Update offline copies'}
+              </button>
+            </div>
+          )}
         </section>
       )}
 

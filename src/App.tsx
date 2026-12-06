@@ -8,6 +8,7 @@ import { type Account, fetchAccount, getToken, handleLoginRedirect, logout, star
 import { useSettings } from './lib/storage';
 import type { Study } from './lib/study';
 import type { SessionLine } from './lib/trainer';
+import { useOnline } from './lib/useOnline';
 
 type Route = { name: 'home' } | { name: 'study'; id: string; chapter?: string } | { name: 'train'; id: string };
 
@@ -54,6 +55,7 @@ function useTheme() {
 export default function App() {
   useTheme();
   const route = useRoute();
+  const online = useOnline();
   const [account, setAccount] = useState<Account | null>(() => {
     const username = localStorage.getItem(USERNAME_KEY);
     return getToken() && username ? { id: username.toLowerCase(), username } : null;
@@ -124,9 +126,16 @@ export default function App() {
             ♞
           </span>
         )}
-        <a className="topbar-title" href="#/">
-          {title}
-        </a>
+        <div className="topbar-center">
+          <a className="topbar-title" href="#/">
+            {title}
+          </a>
+          {!online && (
+            <span className="chip offline-chip" title="No connection. Saved studies still work.">
+              Offline
+            </span>
+          )}
+        </div>
         <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Settings">
           <Icon name="settings" />
         </button>

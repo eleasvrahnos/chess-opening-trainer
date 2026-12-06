@@ -292,6 +292,18 @@ input[type='checkbox'] {
   font-size: 1.6rem;
 }
 
+.topbar-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.offline-chip {
+  color: var(--warn);
+  flex-shrink: 0;
+}
+
 .topbar-title {
   font-weight: 700;
   font-size: 1.05rem;
@@ -1308,4 +1320,40 @@ main {
 
 .weak-actions .btn-primary {
   margin-left: auto;
+}
+
+/* ---------- Offline ---------- */
+
+.study-list li.unavailable .study-row {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 8px;
+  min-width: 0;
+  opacity: 0.45;
+}
+
+.study-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.saved-badge {
+  display: inline-grid;
+  color: var(--good);
+}
+
+.download-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
 }

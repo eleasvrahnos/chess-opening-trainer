@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchStudyPgn, studyUrl } from '../lib/lichess';
+import { isNetworkError, studyUrl } from '../lib/lichess';
+import { downloadStudy } from '../lib/offline';
 import { type WeakLine, weakLines } from '../lib/progress';
 import {
   type CachedStudy,
@@ -7,7 +8,6 @@ import {
   loadChapterSelection,
   loadStats,
   resetStats,
-  saveCachedStudy,
   saveChapterSelection,
   updateSettings,
   useSettings,
@@ -23,6 +23,7 @@ import {
   orderLines,
   resolveSide,
 } from '../lib/trainer';
+import { useOnline } from '../lib/useOnline';
 import Icon from './Icon';
 import WeakLines from './WeakLines';
 
@@ -59,6 +60,7 @@ const ORDERS: { value: OrderSetting; label: string }[] = [
 
 export default function StudySetup({ studyId, chapterHint, onStart }: StudySetupProps) {
   const settings = useSettings();
+  const online = useOnline();
   const [study, setStudy] = useState<Study | null>(null);
   const [fetchedAt, setFetchedAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -93,16 +95,18 @@ export default function StudySetup({ studyId, chapterHint, onStart }: StudySetup
         return;
       }
       try {
-        const pgn = await fetchStudyPgn(studyId);
+        const parsed = await downloadStudy(studyId);
         if (cancelled) return;
-        const parsed = parseStudy(pgn, { id: studyId, source: 'lichess' });
-        await saveCachedStudy({ id: studyId, name: parsed.name, source: 'lichess', pgn, fetchedAt: Date.now() });
         setStudy(parsed);
         setFetchedAt(Date.now());
         setOffline(false);
       } catch (e) {
         if (cancelled) return;
         if (cached) setOffline(true);
+        else if (isNetworkError(e))
+          setError(
+            "You're offline and this study isn't saved on this device yet. Next time you're online, open it once or use \"Download all for offline\" on the home screen.",
+          );
         else setError(e instanceof Error ? e.message : String(e));
       } finally {
         if (!cancelled) setLoading(false);
@@ -197,14 +201,14 @@ export default function StudySetup({ studyId, chapterHint, onStart }: StudySetup
           <p className="muted small">
             {study.chapters.length} chapter{study.chapters.length === 1 ? '' : 's'}
             {fetchedAt && ` · updated ${timeAgo(fetchedAt)}`}
-            {offline && ' · offline copy'}
+            {(offline || !online) && ' · saved copy (offline)'}
             {loading && ' · refreshing…'}
           </p>
         </div>
         <div className="row">
           {study.source === 'lichess' && (
             <>
-              <button className="icon-btn" title="Refresh from Lichess" onClick={() => setReloadKey((k) => k + 1)} disabled={loading}>
+              <button className="icon-btn" title="Refresh from Lichess" onClick={() => setReloadKey((k) => k + 1)} disabled={loading || !online}>
                 <Icon name="refresh" />
               </button>
               <a className="icon-btn" title="Open on Lichess" href={studyUrl(study.id)} target="_blank" rel="noreferrer">

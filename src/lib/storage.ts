@@ -1,5 +1,6 @@
-import { createStore, del, get, set } from 'idb-keyval';
+import { createStore, del, get, keys, set } from 'idb-keyval';
 import { useSyncExternalStore } from 'react';
+import type { StudyMeta } from './lichess';
 import { type LineOutcome, updateStats } from './progress';
 import type { StudySource } from './study';
 import type { LineStats, OrderSetting, SideSetting } from './trainer';
@@ -100,11 +101,27 @@ export async function loadCachedStudy(id: string): Promise<CachedStudy | undefin
   return get<CachedStudy>(`study:${id}`, db);
 }
 
-export async function saveCachedStudy(study: CachedStudy): Promise<void> {
+export async function saveCachedStudy(study: CachedStudy, opts: { addToRecent?: boolean } = {}): Promise<void> {
   await set(`study:${study.id}`, study, db);
+  if (opts.addToRecent === false) return;
   const recent = (await getRecentStudies()).filter((r) => r.id !== study.id);
   recent.unshift({ id: study.id, name: study.name, source: study.source, openedAt: Date.now() });
   await set('recent', recent.slice(0, 20), db);
+}
+
+/** Ids of all studies saved on this device. */
+export async function cachedStudyIds(): Promise<Set<string>> {
+  const all = (await keys(db)).map(String);
+  return new Set(all.filter((k) => k.startsWith('study:')).map((k) => k.slice('study:'.length)));
+}
+
+/** Last fetched study list per Lichess user, so it can be shown offline. */
+export async function saveStudyList(owner: string, studies: StudyMeta[]): Promise<void> {
+  await set(`studylist:${owner.toLowerCase()}`, studies, db);
+}
+
+export async function loadStudyList(owner: string): Promise<StudyMeta[] | undefined> {
+  return get<StudyMeta[]>(`studylist:${owner.toLowerCase()}`, db);
 }
 
 export async function getRecentStudies(): Promise<RecentStudy[]> {
