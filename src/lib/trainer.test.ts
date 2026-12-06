@@ -80,7 +80,7 @@ describe('trainerReducer', () => {
     expect(isAutoTurn(s)).toBe(true);
     s = run(s, auto, move('g1f3'), auto, move('f1c4'));
     expect(s.feedback).toMatchObject({ kind: 'complete', perfect: true });
-    expect(s.results[s.queue[0].line.id]).toEqual({ mistakes: 0, hints: 0, completed: true });
+    expect(s.results[s.queue[0].line.id]).toEqual({ mistakes: 0, hints: 0, completed: true, missed: [] });
   });
 
   it('counts wrong moves and reveals the answer after repeated mistakes', () => {
@@ -88,7 +88,9 @@ describe('trainerReducer', () => {
     expect(s).toMatchObject({ ply: 0, mistakes: 1, hint: 0, feedback: { kind: 'wrong' } });
     s = run(s, move('c2c4'));
     expect(s.hint).toBe(2);
-    s = run(s, move('e2e4'), auto, move('g1f3'), auto, move('f1c4'));
+    s = run(s, move('e2e4'), auto, { type: 'hint' });
+    expect(s.results[s.queue[0].line.id].missed).toEqual([0, 2]);
+    s = run(s, move('g1f3'), auto, move('f1c4'));
     expect(s.feedback).toMatchObject({ kind: 'complete', perfect: false });
   });
 

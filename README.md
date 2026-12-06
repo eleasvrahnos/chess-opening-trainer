@@ -11,8 +11,10 @@ app plays the other side.
 - **Every variation becomes a line.** Each root-to-leaf path in a chapter is a line you train.
 - **Pick your side:** Auto (uses each chapter's board orientation), White, Black, or Both sides.
   Imported PGNs without an orientation get a best guess: the side whose moves branch is the opponent.
-- **Line order:** shuffle, study order, or *weakest first* (unseen and recently missed lines first;
-  per-line stats are stored on your device).
+- **Line order:** shuffle, study order, or *weakest first* (unseen and recently missed lines first).
+- **Weak lines:** every study page lists the lines you keep missing, worst first, with the move you most
+  often get wrong. Each chapter shows its weak-line count. **Practice weak lines** drills just those, or tap one
+  line to drill it alone. A line leaves the list after two perfect runs in a row.
 - **Move through the current line:** step back and forward with the buttons or arrow keys,
   then **Resume**, or **Practice from here** to replay from an earlier position.
 - **Feedback:** wrong moves snap back. If you play a move the study gives in a *different* variation, you're told
@@ -54,6 +56,17 @@ Short answer: **no, not for one person.**
   site there is no server to hide a key on, so don't hard-code a key into the source.
 - LLMs can be confidently wrong about chess. The prompt includes the engine lines and master statistics to
   ground the answer, but treat it as commentary and check with the engine.
+
+## Your progress
+
+Per-line results (attempts, misses, which move you missed, perfect-run streak) are saved in the browser's
+IndexedDB as soon as you finish each line. They survive reloads, closing the app, and restarting the phone.
+The app also asks the browser to keep its data permanently. **Reset progress** on a study page clears that
+study's statistics.
+
+Progress is stored **per device and browser**, so your phone and your computer keep separate histories.
+On iPhone, the Home Screen app has its own storage separate from Safari tabs, so train inside the installed
+app. Installed web apps are also exempt from Safari's rule that clears data of sites unused for 7 days.
 
 ## Running locally
 

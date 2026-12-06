@@ -1,18 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchStudyPgn, studyUrl } from '../lib/lichess';
+import { type WeakLine, weakLines } from '../lib/progress';
 import {
   type CachedStudy,
   loadCachedStudy,
   loadChapterSelection,
   loadStats,
+  resetStats,
   saveCachedStudy,
   saveChapterSelection,
   updateSettings,
   useSettings,
 } from '../lib/storage';
 import { type Study, parseStudy, truncateLines } from '../lib/study';
-import { type OrderSetting, type SessionLine, type SideSetting, buildSessionLines, orderLines } from '../lib/trainer';
+import {
+  type LineStats,
+  type OrderSetting,
+  type SessionLine,
+  type SideSetting,
+  buildSessionLines,
+  isUserMove,
+  orderLines,
+  resolveSide,
+} from '../lib/trainer';
 import Icon from './Icon';
+import WeakLines from './WeakLines';
 
 interface StudySetupProps {
   studyId: string;
@@ -54,6 +66,15 @@ export default function StudySetup({ studyId, chapterHint, onStart }: StudySetup
   const [offline, setOffline] = useState(false);
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [stats, setStats] = useState<Record<string, LineStats>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadStats(studyId).then((s) => !cancelled && setStats(s));
+    return () => {
+      cancelled = true;
+    };
+  }, [studyId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,10 +141,25 @@ export default function StudySetup({ studyId, chapterHint, onStart }: StudySetup
     setSelection([...next]);
   };
 
-  const start = async () => {
+  const weak = useMemo(() => (study ? weakLines(study.chapters, stats) : []), [study, stats]);
+  const weakByChapter = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const w of weak) m.set(w.chapter.id, (m.get(w.chapter.id) ?? 0) + 1);
+    return m;
+  }, [weak]);
+
+  const start = () => {
     if (!study || !lines.length) return;
-    const stats = settings.order === 'weakest' ? await loadStats(study.id) : {};
     onStart(study, orderLines(lines, settings.order, stats));
+  };
+
+  const practiceWeak = (list: WeakLine[]) => {
+    if (!study) return;
+    const queue = list
+      .map((w) => ({ line: w.line, chapter: w.chapter, side: resolveSide(settings.side, w.chapter) }))
+      .filter((sl) => sl.line.moves.some((m) => isUserMove(sl.side, m)));
+    if (queue.length) onStart(study, queue);
+    else alert(`None of these lines have moves for you to play as ${settings.side}. Change "Play as" and try again.`);
   };
 
   if (!study) {
@@ -143,6 +179,15 @@ export default function StudySetup({ studyId, chapterHint, onStart }: StudySetup
   }
 
   const trainable = study.chapters.filter((c) => c.lines.length);
+  const weakCard = (
+    <WeakLines
+      chapters={study.chapters}
+      stats={stats}
+      weak={weak}
+      onPractice={practiceWeak}
+      onReset={() => void resetStats(study.id).then(() => setStats({}))}
+    />
+  );
 
   return (
     <div className="page setup">
@@ -169,6 +214,8 @@ export default function StudySetup({ studyId, chapterHint, onStart }: StudySetup
           )}
         </div>
       </div>
+
+      {weak.length > 0 && weakCard}
 
       <section className="card">
         <div className="section-head">
@@ -197,6 +244,7 @@ export default function StudySetup({ studyId, chapterHint, onStart }: StudySetup
                   <input type="checkbox" checked={sel.has(c.id)} disabled={!c.lines.length} onChange={() => toggle(c.id)} />
                   <span className={`side-dot side-${c.orientation}`} title={`Played from ${c.orientation}'s side`} />
                   <span className="chapter-name">{c.name}</span>
+                  {weakByChapter.get(c.id) && <span className="chip chip-bad">{weakByChapter.get(c.id)} weak</span>}
                   <span className="muted small">{c.lines.length ? `${count} line${count === 1 ? '' : 's'}` : 'no moves'}</span>
                 </label>
                 {c.error && <p className="error small">{c.error}</p>}
@@ -250,6 +298,8 @@ export default function StudySetup({ studyId, chapterHint, onStart }: StudySetup
           <input type="checkbox" checked={settings.autoAdvance} onChange={(e) => updateSettings({ autoAdvance: e.target.checked })} />
         </label>
       </section>
+
+      {weak.length === 0 && weakCard}
 
       <div className="start-bar">
         <span>

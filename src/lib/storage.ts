@@ -1,5 +1,6 @@
 import { createStore, del, get, set } from 'idb-keyval';
 import { useSyncExternalStore } from 'react';
+import { type LineOutcome, updateStats } from './progress';
 import type { StudySource } from './study';
 import type { LineStats, OrderSetting, SideSetting } from './trainer';
 
@@ -120,16 +121,27 @@ export async function loadStats(studyId: string): Promise<Record<string, LineSta
   return (await get<Record<string, LineStats>>(`stats:${studyId}`, db)) ?? {};
 }
 
-export async function recordLineResult(studyId: string, lineId: string, failed: boolean): Promise<void> {
+export async function recordLineResult(studyId: string, lineId: string, outcome: LineOutcome): Promise<void> {
   const stats = await loadStats(studyId);
-  const prev = stats[lineId] ?? { attempts: 0, failures: 0, lastSeen: 0, lastFailed: false };
-  stats[lineId] = {
-    attempts: prev.attempts + 1,
-    failures: prev.failures + (failed ? 1 : 0),
-    lastSeen: Date.now(),
-    lastFailed: failed,
-  };
+  stats[lineId] = updateStats(stats[lineId], outcome);
   await set(`stats:${studyId}`, stats, db);
+  void requestPersistentStorage();
+}
+
+export async function resetStats(studyId: string): Promise<void> {
+  await del(`stats:${studyId}`, db);
+}
+
+let persistRequested = false;
+
+/**
+ * Asks the browser not to evict this site's data (study cache and progress) when space is low.
+ * Installed home-screen apps usually get this automatically.
+ */
+async function requestPersistentStorage(): Promise<void> {
+  if (persistRequested || !navigator.storage?.persist) return;
+  persistRequested = true;
+  if (!(await navigator.storage.persisted())) await navigator.storage.persist().catch(() => false);
 }
 
 export async function getCachedExplanation(key: string): Promise<string | undefined> {

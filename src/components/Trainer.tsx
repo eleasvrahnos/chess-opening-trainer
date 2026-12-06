@@ -71,7 +71,11 @@ export default function Trainer({ study, queue, onExit, onOpenSettings }: Traine
     }
     if (completes && cur) {
       const r = lineResult(state, cur.line.id);
-      void recordLineResult(study.id, cur.line.id, r.mistakes + r.hints > 0);
+      void recordLineResult(study.id, cur.line.id, {
+        failed: r.mistakes + r.hints > 0,
+        mistakes: r.mistakes,
+        missed: r.missed,
+      });
     }
   };
 

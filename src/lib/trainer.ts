@@ -15,6 +15,12 @@ export interface LineStats {
   failures: number;
   lastSeen: number;
   lastFailed: boolean;
+  /** Perfect runs in a row since the last miss. */
+  streak?: number;
+  /** Total wrong moves over all attempts. */
+  mistakes?: number;
+  /** How often each move (by ply index) was missed or needed a hint. */
+  misses?: Record<string, number>;
 }
 
 export function resolveSide(setting: SideSetting, chapter: Chapter): PlayerSide {
@@ -90,6 +96,8 @@ export interface LineResult {
   mistakes: number;
   hints: number;
   completed: boolean;
+  /** Ply indexes of moves that were played wrong or needed a hint. */
+  missed: number[];
 }
 
 export interface TrainerState {
@@ -162,8 +170,10 @@ export function isAutoTurn(state: TrainerState): boolean {
 }
 
 export function lineResult(state: TrainerState, id: string): LineResult {
-  return state.results[id] ?? { mistakes: 0, hints: 0, completed: false };
+  return state.results[id] ?? { mistakes: 0, hints: 0, completed: false, missed: [] };
 }
+
+const addPly = (plies: number[], ply: number) => (plies.includes(ply) ? plies : [...plies, ply]);
 
 function withResult(state: TrainerState, patch: (r: LineResult) => LineResult): Record<string, LineResult> {
   const id = currentLine(state)!.line.id;
@@ -208,7 +218,7 @@ export function trainerReducer(state: TrainerState, action: TrainerAction): Trai
         seq,
         mistakes,
         hint: reveal ? 2 : state.hint,
-        results: withResult(state, (r) => ({ ...r, mistakes: r.mistakes + 1 })),
+        results: withResult(state, (r) => ({ ...r, mistakes: r.mistakes + 1, missed: addPly(r.missed, state.ply) })),
         feedback: { kind: 'wrong', uci: action.uci, seq },
       };
     }
@@ -220,7 +230,10 @@ export function trainerReducer(state: TrainerState, action: TrainerAction): Trai
         ...state,
         hint: (state.hint + 1) as 1 | 2,
         // Count moves that needed help, not individual presses.
-        results: state.hint === 0 ? withResult(state, (r) => ({ ...r, hints: r.hints + 1 })) : state.results,
+        results:
+          state.hint === 0
+            ? withResult(state, (r) => ({ ...r, hints: r.hints + 1, missed: addPly(r.missed, state.ply) }))
+            : state.results,
       };
     }
     case 'view': {
