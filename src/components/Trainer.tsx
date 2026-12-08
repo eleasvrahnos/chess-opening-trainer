@@ -175,9 +175,10 @@ export default function Trainer({ study, queue, onExit, onOpenSettings }: Traine
   const total = state.queue.length;
   const turnName = turnOf(fen) === 'white' ? 'White' : 'Black';
 
-  let status: { tone: string; text: string };
+  let status: { tone: string; text: string; caption?: string };
   if (state.finished) status = { tone: 'done', text: 'Session complete!' };
-  else if (reviewing) status = { tone: 'info', text: `Reviewing ${viewMove ? formatMoveLabel(viewMove, true) : 'the start'}` };
+  else if (reviewing)
+    status = { tone: 'info', caption: 'Reviewing', text: viewMove ? formatMoveLabel(viewMove, true) : 'Start position' };
   else if (lineDone)
     status =
       result.mistakes + result.hints === 0
@@ -239,12 +240,21 @@ export default function Trainer({ study, queue, onExit, onOpenSettings }: Traine
         </div>
 
         <div key={fb?.kind === 'wrong' ? fb.seq : 'status'} className={`status status-${status.tone}`} role="status">
-          <span>{status.text}</span>
+          <div className="status-text">
+            {status.caption && <span className="status-caption">{status.caption}</span>}
+            <span className={status.caption ? 'status-main' : undefined}>{status.text}</span>
+          </div>
           <div className="status-actions">
             {reviewing && !state.finished && (
               <>
-                <button className="btn btn-small btn-secondary" onClick={() => dispatch({ type: 'practiceFromView' })}>
-                  Practice from here
+                <button
+                  className="btn btn-small btn-secondary"
+                  aria-label="Practice from here"
+                  onClick={() => dispatch({ type: 'practiceFromView' })}
+                >
+                  <span>
+                    Practice<span className="status-btn-extra"> from here</span>
+                  </span>
                 </button>
                 <button className="btn btn-small btn-primary" onClick={() => dispatch({ type: 'view', ply: state.ply })}>
                   Resume

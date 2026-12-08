@@ -12,21 +12,37 @@ function audio(): AudioContext | null {
   }
 }
 
-function knock(ac: AudioContext, at: number, freq: number, gain: number) {
-  const len = Math.floor(ac.sampleRate * 0.08);
+/** A short low-passed noise burst: the soft contact of a piece on a wooden board. */
+function knock(ac: AudioContext, at: number, cutoff: number, gain: number, dur = 0.05) {
+  const len = Math.floor(ac.sampleRate * dur);
   const buf = ac.createBuffer(1, len, ac.sampleRate);
   const data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 6);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
   const src = ac.createBufferSource();
   src.buffer = buf;
   const filter = ac.createBiquadFilter();
-  filter.type = 'bandpass';
-  filter.frequency.value = freq;
-  filter.Q.value = 1.2;
+  filter.type = 'lowpass';
+  filter.frequency.value = cutoff;
+  filter.Q.value = 0.7;
   const g = ac.createGain();
   g.gain.value = gain;
   src.connect(filter).connect(g).connect(ac.destination);
   src.start(at);
+}
+
+/** A quick, slightly falling sine that gives the knock a warm, woody body. */
+function thud(ac: AudioContext, at: number, freq: number, gain: number, dur: number) {
+  const osc = ac.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, at);
+  osc.frequency.exponentialRampToValueAtTime(freq * 0.75, at + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(gain, at + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(g).connect(ac.destination);
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
 }
 
 function tone(ac: AudioContext, at: number, freq: number, dur: number, type: OscillatorType, gain: number) {
@@ -48,11 +64,14 @@ export function playSound(kind: SoundKind) {
   const t = ac.currentTime;
   switch (kind) {
     case 'move':
-      knock(ac, t, 1400, 1.6);
+      thud(ac, t, 340, 0.3, 0.07);
+      knock(ac, t, 1000, 0.7);
       break;
     case 'capture':
-      knock(ac, t, 900, 2);
-      knock(ac, t + 0.045, 1600, 1.2);
+      thud(ac, t, 300, 0.32, 0.08);
+      knock(ac, t, 1100, 0.85);
+      thud(ac, t + 0.055, 260, 0.22, 0.08);
+      knock(ac, t + 0.055, 800, 0.5);
       break;
     case 'error':
       tone(ac, t, 220, 0.14, 'square', 0.05);

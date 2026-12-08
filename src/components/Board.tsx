@@ -3,7 +3,8 @@ import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
 import type { Color, Dests, Key } from 'chessground/types';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import 'chessground/assets/chessground.base.css';
 import 'chessground/assets/chessground.brown.css';
 import 'chessground/assets/chessground.cburnett.css';
@@ -36,7 +37,8 @@ export default function Board(props: BoardProps) {
     onMove.current = props.onMove;
   });
 
-  useEffect(() => {
+  // Layout effects keep the board in sync within the same commit, which the flushSync below relies on.
+  useLayoutEffect(() => {
     api.current = Chessground(el.current!, {
       coordinates: true,
       disableContextMenu: true,
@@ -45,14 +47,14 @@ export default function Board(props: BoardProps) {
         events: {
           after: (from, to) => {
             dirty.current = true;
-            onMove.current?.(from, to);
-            // If the move was ignored (no re-render), snap the board back.
-            requestAnimationFrame(() => {
-              if (dirty.current && shownFen.current) {
-                dirty.current = false;
-                api.current?.set({ fen: shownFen.current });
-              }
-            });
+            // Chessground calls this from a timeout, so React would otherwise render later. Rendering now
+            // lets an accepted move settle where it was dropped instead of snapping back and replaying.
+            flushSync(() => onMove.current?.(from, to));
+            // Nothing re-rendered, so the app ignored the move: snap the board back.
+            if (dirty.current && shownFen.current) {
+              dirty.current = false;
+              api.current?.set({ fen: shownFen.current });
+            }
           },
         },
       },
@@ -67,7 +69,7 @@ export default function Board(props: BoardProps) {
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const config: Config = {
       orientation: props.orientation,
       turnColor: props.turnColor,

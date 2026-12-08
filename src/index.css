@@ -814,7 +814,6 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
   min-height: 52px;
   padding: 8px 12px;
   border-radius: 12px;
@@ -824,10 +823,39 @@ main {
   font-weight: 600;
 }
 
+/* Text wraps inside its own column so the action buttons never drop to a second row. */
+.status-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.status-caption {
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--muted);
+}
+
+.status-main {
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .status-actions {
   display: flex;
   gap: 6px;
   margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* Leaves room for long moves next to the review buttons on small phones. */
+@media (max-width: 374px) {
+  .status-btn-extra {
+    display: none;
+  }
 }
 
 .status-turn {
