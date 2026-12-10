@@ -1,7 +1,8 @@
 import { Chess, normalizeMove } from 'chessops/chess';
 import { chessgroundDests } from 'chessops/compat';
-import { parseFen } from 'chessops/fen';
-import type { Role } from 'chessops/types';
+import { makeFen, parseFen } from 'chessops/fen';
+import { makeSan } from 'chessops/san';
+import type { Move, Role } from 'chessops/types';
 import { makeUci, parseSquare, parseUci } from 'chessops/util';
 import type { Color } from './study';
 
@@ -44,4 +45,52 @@ export function dragToUci(fen: string, from: string, to: string, expectedUci?: s
 
 export function isCaptureSan(san: string): boolean {
   return san.includes('x');
+}
+
+/**
+ * UCI the way engines write it. chessops plays castling as king-takes-rook (e1h1);
+ * engines expect the king's two-square move (e1g1).
+ */
+export function engineUci(pos: Chess, move: Move): string {
+  if (!('from' in move)) return makeUci(move);
+  const piece = pos.board.get(move.from);
+  const target = pos.board.get(move.to);
+  if (piece?.role === 'king' && target?.role === 'rook' && target.color === piece.color) {
+    const rankStart = move.from - (move.from % 8);
+    return makeUci({ from: move.from, to: rankStart + (move.to > move.from ? 6 : 2) });
+  }
+  return makeUci(move);
+}
+
+/** Converts any legal UCI move (including king-takes-rook castling) to engine UCI. */
+export function toEngineUci(fen: string, uci: string): string | null {
+  const pos = positionFromFen(fen);
+  const move = parseUci(uci);
+  if (!pos || !move) return null;
+  const normalized = normalizeMove(pos, move);
+  return pos.isLegal(normalized) ? engineUci(pos, normalized) : null;
+}
+
+/** The position after a legal UCI move, or null if the move is illegal. */
+export function fenAfterUci(fen: string, uci: string): string | null {
+  const pos = positionFromFen(fen);
+  const move = parseUci(uci);
+  if (!pos || !move) return null;
+  const normalized = normalizeMove(pos, move);
+  if (!pos.isLegal(normalized)) return null;
+  pos.play(normalized);
+  return makeFen(pos.toSetup());
+}
+
+/** Squares of a UCI move, for chessground's last-move highlight. */
+export function uciSquares(uci: string): string[] {
+  return [uci.slice(0, 2), uci.slice(2, 4)];
+}
+
+export function uciToSan(fen: string, uci: string): string | null {
+  const pos = positionFromFen(fen);
+  const move = parseUci(uci);
+  if (!pos || !move) return null;
+  const normalized = normalizeMove(pos, move);
+  return pos.isLegal(normalized) ? makeSan(pos, normalized) : null;
 }

@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
+import BlunderHome from './components/BlunderHome';
+import BlunderTrainer from './components/BlunderTrainer';
 import Home from './components/Home';
 import Icon from './components/Icon';
 import SettingsDialog from './components/SettingsDialog';
 import StudySetup from './components/StudySetup';
 import Trainer from './components/Trainer';
+import type { BlunderPosition } from './lib/blunders';
 import { type Account, fetchAccount, getToken, handleLoginRedirect, logout, startLogin } from './lib/lichess';
 import { useSettings } from './lib/storage';
 import type { Study } from './lib/study';
 import type { SessionLine } from './lib/trainer';
 import { useOnline } from './lib/useOnline';
 
-type Route = { name: 'home' } | { name: 'study'; id: string; chapter?: string } | { name: 'train'; id: string };
+type Route =
+  | { name: 'home' }
+  | { name: 'study'; id: string; chapter?: string }
+  | { name: 'train'; id: string }
+  | { name: 'blunders' }
+  | { name: 'blunderTrain' };
 
 function parseHash(hash: string): Route {
   const [path, query] = hash.replace(/^#/, '').split('?');
@@ -19,6 +27,7 @@ function parseHash(hash: string): Route {
     return { name: 'study', id: parts[1], chapter: new URLSearchParams(query).get('ch') ?? undefined };
   }
   if (parts[0] === 'train' && parts[1]) return { name: 'train', id: parts[1] };
+  if (parts[0] === 'blunders') return parts[1] === 'train' ? { name: 'blunderTrain' } : { name: 'blunders' };
   return { name: 'home' };
 }
 
@@ -64,6 +73,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [session, setSession] = useState<{ study: Study; queue: SessionLine[]; key: number } | null>(null);
+  const [blunderSession, setBlunderSession] = useState<{ queue: BlunderPosition[]; rated: boolean; key: number } | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -105,14 +115,35 @@ export default function App() {
     location.hash = `#/train/${study.id}`;
   };
 
+  const startBlunders = (queue: BlunderPosition[], rated: boolean) => {
+    setBlunderSession({ queue, rated, key: Date.now() });
+    location.hash = '#/blunders/train';
+  };
+
   // A training session only lives in memory; after a reload go back to the study setup.
   const missingSession = route.name === 'train' && session?.study.id !== route.id;
   useEffect(() => {
     if (missingSession && route.name === 'train') location.replace(`#/study/${route.id}`);
   }, [missingSession, route]);
+  const missingBlunderSession = route.name === 'blunderTrain' && !blunderSession;
+  useEffect(() => {
+    if (missingBlunderSession) location.replace('#/blunders');
+  }, [missingBlunderSession]);
 
-  const backHref = route.name === 'train' ? `#/study/${route.id}` : route.name === 'study' ? '#/' : null;
-  const title = route.name === 'train' && session ? session.study.name : 'Opening Trainer';
+  const backHref =
+    route.name === 'train'
+      ? `#/study/${route.id}`
+      : route.name === 'blunderTrain'
+        ? '#/blunders'
+        : route.name === 'study' || route.name === 'blunders'
+          ? '#/'
+          : null;
+  const title =
+    route.name === 'train' && session
+      ? session.study.name
+      : route.name === 'blunders' || route.name === 'blunderTrain'
+        ? "Don't blunder"
+        : 'Opening Trainer';
 
   return (
     <div className={`app route-${route.name}`}>
@@ -164,6 +195,18 @@ export default function App() {
               location.hash = `#/study/${session.study.id}`;
             }}
             onOpenSettings={() => setSettingsOpen(true)}
+          />
+        )}
+        {route.name === 'blunders' && <BlunderHome account={account} onStart={startBlunders} />}
+        {route.name === 'blunderTrain' && blunderSession && (
+          <BlunderTrainer
+            key={blunderSession.key}
+            rated={blunderSession.rated}
+            queue={blunderSession.queue}
+            onExit={() => {
+              location.hash = '#/blunders';
+            }}
+            onRestart={(queue) => setBlunderSession({ queue, rated: false, key: Date.now() })}
           />
         )}
       </main>

@@ -1385,3 +1385,48 @@ main {
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
+
+/* ---------- Don't blunder ---------- */
+
+.analyze-row {
+  margin: 4px 0 10px;
+}
+
+.analysis-progress .progress {
+  max-width: none;
+  margin: 0 0 6px;
+}
+
+.blunder-info p {
+  margin: 0 0 6px;
+}
+
+.blunder-info p:last-child {
+  margin-bottom: 0;
+}
+
+.rating-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.rating-value {
+  font-size: 2rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.rated-actions {
+  margin-top: 4px;
+}
+
+.own-start {
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.rating-chip {
+  font-variant-numeric: tabular-nums;
+}

@@ -113,11 +113,17 @@ export async function logout(): Promise<void> {
   }
 }
 
-async function lichessFetch(path: string, opts: { auth?: boolean; base?: string } = {}): Promise<Response> {
+async function lichessFetch(
+  path: string,
+  opts: { auth?: boolean; base?: string; accept?: string; timeoutMs?: number } = {},
+): Promise<Response> {
   const token = opts.auth === false ? null : getToken();
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (opts.accept) headers.Accept = opts.accept;
   const res = await fetch(`${opts.base ?? LICHESS}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    headers,
+    signal: AbortSignal.timeout(opts.timeoutMs ?? REQUEST_TIMEOUT_MS),
   });
   if (res.status === 401 && token) {
     setToken(null);
@@ -222,6 +228,132 @@ export async function fetchMastersExplorer(fen: string): Promise<ExplorerResult>
 
 export function analysisUrl(fen: string, color: 'white' | 'black'): string {
   return `${LICHESS}/analysis/standard/${fen.replace(/ /g, '_')}?color=${color}`;
+}
+
+export interface LichessGamePlayer {
+  user?: { name: string; id: string };
+  rating?: number;
+  aiLevel?: number;
+}
+
+export interface LichessGame {
+  id: string;
+  rated?: boolean;
+  variant: string;
+  speed: string;
+  createdAt: number;
+  players: { white: LichessGamePlayer; black: LichessGamePlayer };
+  /** Space-separated SAN. */
+  moves: string;
+  initialFen?: string;
+  /** Lichess server analysis, if the game was analyzed: White's view after each move. */
+  analysis?: { eval?: number; mate?: number }[];
+}
+
+export type GameSpeed = 'bullet' | 'blitz' | 'rapid' | 'classical';
+
+/** A user's most recent finished games, newest first. */
+export async function fetchUserGames(username: string, opts: { max: number; speeds: GameSpeed[] }): Promise<LichessGame[]> {
+  const params = new URLSearchParams({
+    max: String(opts.max),
+    perfType: opts.speeds.join(','),
+    moves: 'true',
+    evals: 'true',
+    clocks: 'false',
+    opening: 'false',
+    finished: 'true',
+  });
+  try {
+    const res = await lichessFetch(`/api/games/user/${encodeURIComponent(username)}?${params}`, {
+      accept: 'application/x-ndjson',
+      timeoutMs: 90_000,
+    });
+    return parseNdjson<LichessGame>(await res.text());
+  } catch (e) {
+    if (e instanceof LichessError && e.status === 404) throw new LichessError(`No Lichess user called "${username}".`, 404);
+    throw e;
+  }
+}
+
+export function gameUrl(gameId: string, color: 'white' | 'black', ply: number): string {
+  return `${LICHESS}/${gameId}${color === 'black' ? '/black' : ''}#${ply}`;
+}
+
+function parseNdjson<T>(text: string): T[] {
+  return text
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((l) => JSON.parse(l) as T);
+}
+
+/** A user's current Lichess rating for a time control, or null if they haven't played it. */
+export async function fetchUserRating(username: string, perf: GameSpeed): Promise<number | null> {
+  try {
+    const user = (await (await lichessFetch(`/api/user/${encodeURIComponent(username)}`, { auth: false })).json()) as {
+      perfs?: Record<string, { rating: number; games: number }>;
+    };
+    const p = user.perfs?.[perf];
+    return p && p.games > 0 ? p.rating : null;
+  } catch (e) {
+    if (e instanceof LichessError && e.status === 404) throw new LichessError(`No Lichess user called "${username}".`, 404);
+    throw e;
+  }
+}
+
+export interface ArenaSummary {
+  id: string;
+  fullName: string;
+  rated: boolean;
+  status: number;
+  finishesAt: number;
+  nbPlayers: number;
+  variant: { key: string };
+  perf: { key: string };
+  maxRating?: { rating: number };
+  minRating?: { rating: number };
+}
+
+/** Lichess' most recently finished arenas (hourly arenas run around the clock at every level). */
+export async function fetchFinishedArenas(): Promise<ArenaSummary[]> {
+  const res = await lichessFetch('/api/tournament', { auth: false });
+  const data = (await res.json()) as { finished?: ArenaSummary[] };
+  return [...(data.finished ?? [])].sort((a, b) => b.finishesAt - a.finishesAt);
+}
+
+/**
+ * Streams an arena's games, calling `onGame` as each one arrives (Lichess sends about 25 games a second).
+ * Return false from `onGame` to stop the download.
+ */
+export async function streamArenaGames(arenaId: string, onGame: (game: LichessGame) => boolean): Promise<void> {
+  const params = new URLSearchParams({ moves: 'true', evals: 'true', clocks: 'false', opening: 'false' });
+  const res = await lichessFetch(`/api/tournament/${arenaId}/games?${params}`, {
+    auth: false,
+    accept: 'application/x-ndjson',
+    timeoutMs: 120_000,
+  });
+  if (!res.body) {
+    for (const g of parseNdjson<LichessGame>(await res.text())) if (!onGame(g)) return;
+    return;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      let nl: number;
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (line && !onGame(JSON.parse(line) as LichessGame)) return;
+      }
+      if (done) break;
+    }
+    if (buffer.trim()) onGame(JSON.parse(buffer) as LichessGame);
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
 }
 
 export function studyUrl(studyId: string, chapterId?: string): string {

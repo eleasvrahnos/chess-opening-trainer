@@ -175,6 +175,16 @@ export default function Home({ account, authReady, onLogin }: HomeProps) {
         </section>
       )}
 
+      <section className="card login-card">
+        <div>
+          <h2>Don't blunder</h2>
+          <p className="muted small">Practice finding a safe move in normal positions from real Lichess games, with a rating.</p>
+        </div>
+        <a className="btn btn-secondary" href="#/blunders">
+          Open <Icon name="next" size={16} />
+        </a>
+      </section>
+
       {listOwner && (
         <section className="card">
           <div className="section-head">

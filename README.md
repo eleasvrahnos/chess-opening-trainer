@@ -27,6 +27,8 @@ app plays the other side.
 - **Results** at the end: accuracy, perfect lines, time, and "Retry missed lines".
 - **Works offline** (e.g. on a plane): the app itself is cached on the device, and **Download all for offline**
   on the home screen saves every study in your list. See [Using it offline](#using-it-offline-eg-on-a-plane).
+- **Don't blunder:** practice finding a safe move in normal positions, rated with fresh games from other players or
+  unrated from your own games. See below.
 
 ### Keyboard shortcuts (desktop)
 
@@ -38,6 +40,56 @@ app plays the other side.
 | `r` | Restart line |
 | `n` / `p` | Next / previous line |
 | `f` | Flip board |
+
+## Don't blunder
+
+**Don't blunder** (on the home screen) trains the habit of not throwing games away. It shows ordinary positions from
+real Lichess games and asks for any move that doesn't lose. There is no single right answer: every move that keeps
+your winning chances close to the best move counts.
+
+Stockfish runs **on your device**. For each game it does a quick pass over every position, then looks closely at moves
+that lost a lot of winning chances. It keeps a position only if:
+- it's past the opening (move 5 on) and still undecided (25–85% winning chances for the side to move);
+- at least 3 moves are safe, so it isn't a tactics puzzle with one winning shot;
+- the player blundered there in the game. Some positions where the game move was fine are added too, so you can't
+  assume there's always a trap.
+
+After each move you see whether it was safe, the engine's best move, how much your move changed your winning chances,
+the line that punishes a blunder, the safe moves (with arrows), and what was played in the game.
+
+### Rated
+
+Fresh positions from **other players' games**, with a rating that works like puzzle ratings.
+
+- Your rating starts at your Lichess rapid rating (or 1500). It changes more for the first 30 answers, then settles.
+- Positions come from players rated **100–300 above you**, taken from Lichess' recent rated arenas (hourly arenas run
+  around the clock at every level, and need no login). Only that player's positions are kept.
+- A position is as hard as the rating of the player who had to move. If they played fine there, it counts as 300
+  easier. A safe move raises your rating and a blunder lowers it, Elo-style. Only your first try counts.
+- Every **Start rated** downloads and analyzes a few new games. While you play, the app keeps about a dozen fresh
+  positions ready in the background, so the next one appears instantly. The very first start takes a few seconds.
+- Positions you missed can be reviewed (unrated) with **Review missed**.
+
+### Your own games
+
+Unrated practice with positions from your own games, including your opponents' blunders. Enter your Lichess username
+(it defaults to the account you're logged in with), pick how many games, and press **Analyze new games**. Each run
+analyzes your newest games that haven't been analyzed yet. Unseen and recently missed positions come first; a position
+stops counting as missed after two safe answers in a row.
+
+### Options and storage
+
+**Time controls** pick which games are used, for both modes. **Counts as a blunder** sets how much winning chance a move
+may lose compared with the best move: Strict 10%, Normal 15%, Lenient 22% (Lichess' win-chance curve). Moves the
+analysis already looked at are judged instantly. Any other move is checked by the engine in about a second and
+remembered.
+
+Analysis takes about 5 seconds per game on a computer and longer on a phone. Keep the app open while it runs (you can
+switch pages). Each finished game is saved straight away. Games with Lichess computer analysis are faster because their
+evaluations are reused. Downloading games needs a connection; practising positions already analyzed works offline.
+
+Positions, results, your rating and analyzed games are stored on the device, like study progress. **Delete all** clears
+your own games' positions; **Reset rating** starts the rated mode over.
 
 ## AI explanations: does it cost money?
 
@@ -66,8 +118,9 @@ Before you lose connection, **on the device you'll use** (on iPhone, inside the 
    ✓. Opening any study also saves it. Tap the button again later to update the saved copies.
 
 Offline you can open saved studies, train, use hints, review moves, and see your weak lines. Results are saved and
-count toward your stats as usual. An **Offline** tag appears in the top bar. The "Why this move?" panel and
-Lichess login need a connection. On Wi-Fi without real internet (like unpaid in-flight Wi-Fi), Lichess requests
+count toward your stats as usual. **Don't blunder** practice also works offline: the engine is part of the cached app.
+An **Offline** tag appears in the top bar. The "Why this move?" panel, Lichess login and analyzing new games need a
+connection. On Wi-Fi without real internet (like unpaid in-flight Wi-Fi), Lichess requests
 give up after 20 seconds, and the app falls back to your saved studies.
 
 A study's owner can turn off PGN downloads on Lichess. Those studies can't be downloaded, but your own studies always can.
@@ -130,10 +183,14 @@ It then opens full-screen like a native app, and studies you've opened are avail
 - Static single-page app: React + TypeScript + Vite. No backend.
 - Board: [chessground](https://github.com/lichess-org/chessground) (the Lichess board).
   Rules and PGN parsing: [chessops](https://github.com/niklasf/chessops).
+- Engine: [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19, the lite single-threaded WASM build (about
+  1.8 MB) in a Web Worker. It needs no special server headers, so it runs on GitHub Pages, and the service worker
+  caches it for offline use. `vite.config.ts` copies it from `node_modules/stockfish` into `stockfish/` in the build.
 - Data comes from the Lichess API directly in the browser (`/api/study/by/{user}`, `/api/study/{id}.pgn`,
-  `/api/cloud-eval`, `explorer.lichess.ovh/masters`). Login uses OAuth 2 with PKCE, so no client secret is involved.
-- Studies, per-line stats and AI answers are cached in IndexedDB. Settings and the Lichess token live in
-  `localStorage`.
+  `/api/games/user/{user}`, `/api/tournament`, `/api/tournament/{id}/games`, `/api/user/{user}`, `/api/cloud-eval`,
+  `explorer.lichess.ovh/masters`). Login uses OAuth 2 with PKCE, so no client secret is involved.
+- Studies, per-line stats, blunder positions and AI answers are cached in IndexedDB. Settings and the Lichess token
+  live in `localStorage`.
 
 | Path | Purpose |
 | --- | --- |
@@ -141,8 +198,11 @@ It then opens full-screen like a native app, and studies you've opened are avail
 | `src/lib/trainer.ts` | Pure training state machine (move judging, hints, navigation, results, line ordering) |
 | `src/lib/lichess.ts` | OAuth PKCE and Lichess API client |
 | `src/lib/explain.ts`, `src/lib/gemini.ts` | "Why this move?" data gathering, prompt, and Gemini client |
-| `src/components/` | UI (Home, StudySetup, Trainer, Board, settings and results dialogs) |
+| `src/lib/engine.ts` | UCI engine wrapper (one search at a time) and the browser Web Worker engine |
+| `src/lib/blunders.ts` | Win chances, move judging, picking candidate positions, practice sessions |
+| `src/lib/blunderAnalysis.ts` | Analyzing a game with the engine, and the background job that downloads and analyzes games |
+| `src/components/` | UI (Home, StudySetup, Trainer, BlunderHome, BlunderTrainer, Board, settings and results dialogs) |
 
 ## License
 
-GPL-3.0-or-later, because the app bundles chessground and chessops (both GPL-3.0). See [LICENSE](LICENSE).
+GPL-3.0-or-later, because the app bundles chessground, chessops and Stockfish (all GPL-3.0). See [LICENSE](LICENSE).
