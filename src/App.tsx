@@ -143,7 +143,7 @@ export default function App() {
       ? session.study.name
       : route.name === 'blunders' || route.name === 'blunderTrain'
         ? "Don't blunder"
-        : 'Opening Trainer';
+        : 'Chess Trainer';
 
   return (
     <div className={`app route-${route.name}`}>

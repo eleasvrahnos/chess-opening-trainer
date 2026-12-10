@@ -1,6 +1,6 @@
 const LICHESS = 'https://lichess.org';
 const EXPLORER = 'https://explorer.lichess.ovh';
-const CLIENT_ID = 'chess-opening-trainer';
+const CLIENT_ID = 'chess-trainer';
 const SCOPES = ['study:read'];
 const TOKEN_KEY = 'cot.lichessToken';
 const PKCE_KEY = 'cot.pkce';

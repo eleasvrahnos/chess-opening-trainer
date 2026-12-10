@@ -1,8 +1,8 @@
-# Chess Opening Trainer
+# Chess Trainer
 
 A personal web app (installable on your phone) that drills the opening lines in your **Lichess studies**.
 Log in with Lichess, pick a study and chapters, and play through every variation move by move while the
-app plays the other side.
+app plays the other side. It also trains you not to blunder (see [Don't blunder](#dont-blunder)).
 
 ## Features
 
@@ -157,15 +157,15 @@ Lichess login works on `localhost` too. Lichess doesn't require registering an O
 
 ## Deploying to GitHub Pages (free)
 
-1. Create a new **public** repository on GitHub (free Pages requires public repos), e.g. `chess-opening-trainer`.
+1. Create a new **public** repository on GitHub (free Pages requires public repos), e.g. `chess-trainer`.
 2. Push this folder:
    ```bash
-   git remote add origin https://github.com/<you>/chess-opening-trainer.git
+   git remote add origin https://github.com/<you>/chess-trainer.git
    git push -u origin main
    ```
 3. In the repo: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 4. The workflow in `.github/workflows/deploy.yml` runs tests, builds, and publishes on every push to `main`.
-   Your app will be at `https://<you>.github.io/chess-opening-trainer/`.
+   Your app will be at `https://<you>.github.io/chess-trainer/`.
 
 The build uses relative paths, so it also works on any other static host (Netlify, Cloudflare Pages, …) or at a
 domain root without changes.

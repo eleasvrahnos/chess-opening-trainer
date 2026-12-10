@@ -40,9 +40,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Chess Opening Trainer',
-        short_name: 'Openings',
-        description: 'Drill chess opening lines from your Lichess studies.',
+        name: 'Chess Trainer',
+        short_name: 'Chess',
+        description: 'Drill chess opening lines from your Lichess studies and practice not blundering.',
         theme_color: '#161512',
         background_color: '#161512',
         display: 'standalone',

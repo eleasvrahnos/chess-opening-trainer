@@ -95,6 +95,7 @@ export function useSettings(): Settings {
   );
 }
 
+// Keeps the app's original name so data saved before the rename to Chess Trainer is still found.
 const db = createStore('chess-opening-trainer', 'kv');
 
 export interface CachedStudy {
